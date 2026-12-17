@@ -124,13 +124,12 @@ func Backup(ctx context.Context, s3 *s3.Client, service config.Service, filename
 		if err := s3.UploadWithContext(uploadCtx, objectPath, backupFile, -1); err != nil {
 			log.Errorf("could not upload service backup [%s] to S3: %v", service.Name, err)
 			state.BackupFailure(service, filename)
+			return err
 		}
 		time.Sleep(2 * time.Second)
 
-		if err == nil {
-			state.BackupSuccess(service, filename)
-		}
-		return err
+		state.BackupSuccess(service, filename)
+		return nil
 
 	} else { // stream pg_dump directly onto s3
 		log.Debugf("executing postgres backup command: %v", strings.Join(command, " "))
