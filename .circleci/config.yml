@@ -9,6 +9,11 @@ workflows:
           branches:
             ignore:
             - master
+    - mongodb:
+        filters:
+          branches:
+            ignore:
+            - master
     - postgres-compat:
         matrix:
           parameters:
@@ -74,8 +79,7 @@ jobs:
     - image: cimg/go:1.26.12-node
 
     # service images available at `host: localhost`
-    # postgres server defaults to v18 here so the main build exercises the v18 client
-    # against the v18 server. Older server versions are covered by the postgres-compat job.
+    # postgres server defaults to v18 here so the main build exercises the v18 client against the v18 server, older server versions are covered by the postgres-compat job
     - image: postgres:18-alpine
       environment:
         POSTGRES_USER: dev-user
@@ -86,11 +90,6 @@ jobs:
       environment:
         MYSQL_DATABASE: mysql
         MYSQL_ROOT_PASSWORD: my-secret-pw
-
-    - image: mongo:8.0.40
-      environment:
-        MONGO_INITDB_ROOT_USERNAME: mongoadmin
-        MONGO_INITDB_ROOT_PASSWORD: super-secret
 
     - image: circleci/redis:5.0
 
@@ -110,15 +109,6 @@ jobs:
     - install-postgres-client-18
     - run: make postgres-test
 
-    - run:
-        name: install MongoDB 8.0 database tools and shell
-        command: |
-          curl -fsSL https://pgp.mongodb.com/server-8.0.asc | sudo gpg --dearmor -o /usr/share/keyrings/mongodb-server-8.0.gpg
-          echo "deb [signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu $(lsb_release -cs)/mongodb-org/8.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
-          sudo apt-get update
-          sudo apt-get install -y mongodb-database-tools=100.20.1 mongodb-mongosh=2.14.4
-    - run: make mongodb-test
-
     # redis integration tests
     - run:
         name: install Redis client
@@ -131,8 +121,29 @@ jobs:
         command: sudo apt install -y mariadb-client
     - run: make mysql-test
 
-  # postgres-compat verifies the v18 client can still back up older Postgres
-  # servers we support. One run per parameterized server version.
+  mongodb:
+    # pin a VM predating 6.19.0-7.0.13 incompatibility (MongoDB SERVER-121912)
+    machine:
+      image: ubuntu-2204:2025.09.1
+    resource_class: medium
+    steps:
+    - checkout
+    - run:
+        name: start MongoDB on the VM kernel
+        command: |
+          uname -r
+          make mongodb-start
+    - install-test-tooling
+    - run:
+        name: install MongoDB 8.0 database tools and shell
+        command: |
+          curl -fsSL https://pgp.mongodb.com/server-8.0.asc | sudo gpg --dearmor -o /usr/share/keyrings/mongodb-server-8.0.gpg
+          echo "deb [signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu $(lsb_release -cs)/mongodb-org/8.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+          sudo apt-get update
+          sudo apt-get install -y mongodb-database-tools=100.20.1 mongodb-mongosh=2.14.4
+    - run: GOTOOLCHAIN=auto make mongodb-test
+
+  # postgres-compat verifies the v18 client can still back up older Postgres servers we support, one run per parameterized server version
   postgres-compat:
     parameters:
       postgres_version:
