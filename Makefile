@@ -229,12 +229,12 @@ postgres-test: build
 
 .PHONY: mongodb
 ## mongodb: runs mongodb backend on docker
-mongodb: mongodb-network mongodb-stop mongodb-start
+mongodb: mongodb-stop mongodb-start
 	docker logs mongodb -f
 
 .PHONY: mongodb-network
 mongodb-network:
-	docker network create mongodb-network --driver bridge || true
+	docker network inspect mongodb-network >/dev/null 2>&1 || docker network create mongodb-network --driver bridge
 
 .PHONY: mongodb-cleanup
 ## mongodb-cleanup: cleans up mongodb backend
@@ -244,7 +244,7 @@ mongodb-stop:
 	docker rm -f mongodb || true
 
 .PHONY: mongodb-start
-mongodb-start:
+mongodb-start: mongodb-network
 	docker run --name mongodb \
 		--network mongodb-network \
 		-e MONGO_INITDB_ROOT_USERNAME='mongoadmin' \
