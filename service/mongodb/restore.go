@@ -4,18 +4,21 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"github.com/swisscom/backman/config"
 	"github.com/swisscom/backman/log"
-	"github.com/swisscom/backman/s3"
 	"github.com/swisscom/backman/state"
 )
 
-func Restore(ctx context.Context, s3 *s3.Client, service config.Service, target config.Service, objectPath string) error {
+type archiveDownloader interface {
+	DownloadWithContext(context.Context, string) (io.ReadCloser, error)
+}
+
+func Restore(ctx context.Context, s3 archiveDownloader, service config.Service, target config.Service, objectPath string) error {
 	state.RestoreQueue(service)
 
 	// lock global mongodb mutex, only 1 backup of this service-type is allowed to run in parallel
@@ -29,29 +32,30 @@ func Restore(ctx context.Context, s3 *s3.Client, service config.Service, target 
 	var command []string
 	command = append(command, "mongorestore")
 	command = append(command, "--uri")
-	command = append(command, service.Binding.URI)
+	command = append(command, target.Binding.URI)
 	command = append(command, "--gzip")
 	command = append(command, "--archive")
 	command = append(command, service.RestoreOptions...)
 
 	// ssl/tls
-	if len(service.Binding.SSL.PEMKeyPath) > 0 || len(service.Binding.SSL.CACertPath) > 0 {
+	ssl := target.Binding.SSL
+	if len(ssl.PEMKeyPath) > 0 || len(ssl.CACertPath) > 0 {
 		command = append(command, "--ssl")
 	}
 
-	if len(service.Binding.SSL.PEMKeyPath) > 0 {
-		command = append(command, "--sslPEMKeyFile="+service.Binding.SSL.PEMKeyPath)
+	if len(ssl.PEMKeyPath) > 0 {
+		command = append(command, "--sslPEMKeyFile="+ssl.PEMKeyPath)
 
-		if len(service.Binding.SSL.PEMKeyPassword) > 0 {
-			command = append(command, "--sslPEMKeyPassword='"+service.Binding.SSL.PEMKeyPassword+"'")
+		if len(ssl.PEMKeyPassword) > 0 {
+			command = append(command, "--sslPEMKeyPassword="+ssl.PEMKeyPassword)
 		}
 	}
 
-	if len(service.Binding.SSL.CACertPath) > 0 {
-		command = append(command, "--sslCAFile="+service.Binding.SSL.CACertPath)
+	if len(ssl.CACertPath) > 0 {
+		command = append(command, "--sslCAFile="+ssl.CACertPath)
 	}
 
-	log.Debugf("executing mongodb restore command: %v", strings.Join(command, " "))
+	log.Debugf("restoring mongodb backup [%s] to service [%s]", objectPath, target.Name)
 	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
 
 	downloadCtx, downloadCancel := context.WithCancel(ctx) // allows download to be cancelable, in case restore times out

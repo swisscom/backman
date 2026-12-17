@@ -105,7 +105,7 @@ func runNow() bool {
 			if s.Name == serviceToRestore {
 				// running restore
 				log.Infof("running service restore for [%s/%s] with filename [%s]", s.Binding.Type, s.Name, filenameToRestore)
-				if err := service.RestoreBackup(s, config.Service{}, filenameToRestore); err != nil {
+				if err := service.RestoreBackup(s, s, filenameToRestore); err != nil {
 					log.Fatalf("service restore failed: %v", err)
 				}
 				found = true
