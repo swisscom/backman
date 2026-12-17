@@ -52,7 +52,7 @@ init:
 .PHONY: docker-build
 ## docker-build: builds docker image
 docker-build: clean
-	docker pull ubuntu:22.04
+	docker pull ubuntu:26.04
 	docker build -t jamesclonk/${APP}:${COMMIT_SHA} $$PWD
 
 .PHONY: docker-push
@@ -250,14 +250,14 @@ mongodb-start:
 		-e MONGO_INITDB_ROOT_USERNAME='mongoadmin' \
 		-e MONGO_INITDB_ROOT_PASSWORD='super-secret' \
 		-p 27017:27017 \
-		-d mongo:3.6
+		-d mongo:8.0.40
 
 .PHONY: mongodb-client
 ## mongodb-client: connects to mongodb backend with CLI
 mongodb-client:
 	docker run -it --rm \
 		--network mongodb-network \
-		--name mongodb-client mongo:3.6 mongo \
+		--name mongodb-client mongo:8.0.40 mongosh \
 		--host mongodb \
 		-u 'mongoadmin' \
 		-p 'super-secret' \
